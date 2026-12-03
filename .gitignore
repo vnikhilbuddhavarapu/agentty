@@ -11,3 +11,4 @@ coverage/
 .DS_Store
 wrangler.deploy.jsonc
 .deploy.env
+wrangler.test.jsonc
