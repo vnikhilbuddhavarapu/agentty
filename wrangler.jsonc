@@ -1,0 +1,84 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "agentty",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-11-17",
+  // Access sits in front of the custom domain only; other entry points must stay off.
+  "workers_dev": false,
+  "preview_urls": false,
+  // No route here: `npm run configure` adds your custom domain (APP_DOMAIN) to
+  // wrangler.deploy.jsonc. Protect that hostname with an Access application.
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "vars": {
+    // Your Zero Trust team domain, e.g. https://your-team.cloudflareaccess.com
+    "ACCESS_TEAM_DOMAIN": "https://your-team.cloudflareaccess.com",
+    // AUD tag of the Access application on your custom domain. Not a secret.
+    // Requests are rejected until it is set.
+    "ACCESS_AUD": "",
+    "APP_ORIGIN": "https://agentty.example.com",
+    // Must stay empty here. .dev.vars overrides it for local dev only; it is
+    // also ignored unless the host and APP_ORIGIN are loopback.
+    "DEV_IDENTITY_EMAIL": "",
+    // Comma-separated emails that may edit owner settings. The local dev
+    // identity (loopback only) is also treated as owner.
+    "OWNER_EMAILS": "",
+    // Each agent uses <agent>.<GATEWAY_DOMAIN> as its AI Gateway custom domain
+    // (claude-code, codex, opencode, pi, gemini).
+    "GATEWAY_DOMAIN": "example.com",
+  },
+  // `wrangler deploy` fails if these are missing. Locally they come from .dev.vars.
+  "secrets": {
+    "required": ["ACCESS_SERVICE_TOKEN_ID", "ACCESS_SERVICE_TOKEN_SECRET"],
+  },
+  // Per-user /workspace + agent-state backups (keys users/<uid>/<agent>/...).
+  // Lifecycle rule "expire-90d" deletes objects after 90 days.
+  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "agentty-backups" }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "SANDBOX", "class_name": "AgentSandbox" },
+      { "name": "REGISTRY", "class_name": "UserRegistry" },
+      { "name": "CONFIG", "class_name": "AppConfig" },
+    ],
+  },
+  "exports": {
+    "AgentSandbox": { "type": "durable-object", "storage": "sqlite" },
+    "UserRegistry": { "type": "durable-object", "storage": "sqlite" },
+    "AppConfig": { "type": "durable-object", "storage": "sqlite" },
+  },
+  "containers": [
+    {
+      "class_name": "AgentSandbox",
+      "scheduling_policy": "durable_object",
+      // One image per agent; keys match AgentDefinition.image.
+      "images": {
+        "claude-code": {
+          "dockerfile": "./images/claude-code/Dockerfile",
+          "build_context": "./images",
+        },
+        "codex": {
+          "dockerfile": "./images/codex/Dockerfile",
+          "build_context": "./images",
+        },
+        "opencode": {
+          "dockerfile": "./images/opencode/Dockerfile",
+          "build_context": "./images",
+        },
+        "pi": {
+          "dockerfile": "./images/pi/Dockerfile",
+          "build_context": "./images",
+        },
+        "gemini": {
+          "dockerfile": "./images/gemini/Dockerfile",
+          "build_context": "./images",
+        },
+      },
+    },
+  ],
+  "observability": {
+    "enabled": true,
+  },
+  "upload_source_maps": true,
+}

@@ -1,0 +1,62 @@
+# Quality gates on every push to main, then a production deploy.
+# Deploy needs (Settings → Secrets and variables → Actions):
+#   secrets:   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+#   variables: APP_DOMAIN, ACCESS_TEAM_DOMAIN, ACCESS_AUD, GATEWAY_DOMAIN, OWNER_EMAILS
+# Worker secrets (ACCESS_SERVICE_TOKEN_ID/SECRET) are set once with `wrangler secret put`.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  deploy:
+    needs: check
+    # Forks and unconfigured copies stop after the checks.
+    if: vars.APP_DOMAIN != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Configure
+        run: npm run configure
+        env:
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+          ACCESS_TEAM_DOMAIN: ${{ vars.ACCESS_TEAM_DOMAIN }}
+          ACCESS_AUD: ${{ vars.ACCESS_AUD }}
+          GATEWAY_DOMAIN: ${{ vars.GATEWAY_DOMAIN }}
+          OWNER_EMAILS: ${{ vars.OWNER_EMAILS }}
+      - run: npm run build
+      # Builds the agent images with Docker and pushes changed layers.
+      - name: Deploy
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

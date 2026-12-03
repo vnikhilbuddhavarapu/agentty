@@ -1,0 +1,12 @@
+# Worker secrets. The Deploy to Cloudflare button asks for these; locally, copy
+# this file to .dev.vars (gitignored). Never commit real values.
+
+# Access service token allowed on the AI Gateway custom domains (Service Auth).
+ACCESS_SERVICE_TOKEN_ID=
+ACCESS_SERVICE_TOKEN_SECRET=
+
+# Local development only: uncomment in .dev.vars, never set in production.
+# The dev identity is accepted only when the host and APP_ORIGIN are loopback.
+# DEV_IDENTITY_EMAIL=you@example.com
+# APP_ORIGIN=http://localhost:5199
+# GATEWAY_DOMAIN=example.com
